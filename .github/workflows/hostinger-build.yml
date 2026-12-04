@@ -1,0 +1,49 @@
+name: Hostinger Node build and upload package
+
+on:
+  push:
+    branches: [main, hostinger-node-deploy]
+    paths:
+      - "app/**"
+      - "HOSTINGER_DEPLOY.md"
+      - ".github/workflows/hostinger-build.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "HOSTINGER_DEPLOY.md"
+      - ".github/workflows/hostinger-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package.json
+      - run: npm install --no-audit --no-fund
+      - name: Run VZARI contract tests
+        run: npm test
+      - name: Build production app
+        run: npm run build
+      - name: Smoke test production server and routes
+        run: npm run smoke
+      - name: Prepare Hostinger upload archive
+        run: |
+          mkdir -p ../hostinger-upload
+          cp -a . ../hostinger-upload/
+          rm -rf ../hostinger-upload/node_modules ../hostinger-upload/.git
+          rm -f ../hostinger-upload/.env ../hostinger-upload/.env.production
+          cd ../hostinger-upload
+          zip -qr ../vzari-hostinger-upload.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vzari-hostinger-upload
+          path: vzari-hostinger-upload.zip
+          if-no-files-found: error
+          retention-days: 7
